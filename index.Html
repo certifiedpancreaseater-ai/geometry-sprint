@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brae's Flying Adventure</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #000;
+            font-family: 'Arial Black', sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 1200px;
+            height: 700px;
+            background: #000;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,255,255,0.5);
+            border-radius: 10px;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a0a1a 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        #menu h1 {
+            color: #fff;
+            font-size: 72px;
+            margin-bottom: 30px;
+            text-shadow: 
+                0 0 10px #0ff,
+                0 0 20px #0ff,
+                0 0 40px #0ff,
+                0 0 80px #0ff;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from {
+                text-shadow: 
+                    0 0 10px #0ff,
+                    0 0 20px #0ff,
+                    0 0 40px #0ff;
+            }
+            to {
+                text-shadow: 
+                    0 0 20px #0ff,
+                    0 0 40px #0ff,
+                    0 0 60px #0ff,
+                    0 0 100px #0ff;
+            }
+        }
+        
+        #menu p {
+            color: #0ff;
+            font-size: 28px;
+            margin: 15px 0;
+            text-shadow: 0 0 10px #0ff;
+        }
+        
+        .btn {
+            padding: 20px 50px;
+            font-size: 28px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #0ff 0%, #00aaff 100%);
+            color: #000;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            margin-top: 30px;
+            transition: all 0.3s;
+            box-shadow: 0 5px 30px rgba(0,255,255,0.6);
+            text-transform: uppercase;
+        }
+        
+        .btn:hover {
+            transform: scale(1.1) translateY(-5px);
+            box-shadow: 0 10px 40px rgba(0,255,255,0.9);
+        }
+        
+        #gameUI {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-size: 48px;
+            text-shadow: 0 0 20px #0ff;
+            z-index: 50;
+            display: none;
+        }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 60px 80px;
+            border-radius: 30px;
+            text-align: center;
+            display: none;
+            z-index: 200;
+            border: 5px solid #0ff;
+            box-shadow: 
+                0 0 30px #0ff,
+                inset 0 0 30px rgba(0,255,255,0.2);
+        }
+        
+        #gameOver h2 {
+            color: #fff;
+            font-size: 56px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 20px #0ff;
+        }
+        
+        #gameOver p {
+            color: #0ff;
+            font-size: 32px;
+            margin: 20px 0;
+            text-shadow: 0 0 10px #0ff;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1200" height="700"></canvas>
+        
+        <div id="menu">
+            <h1>🚀 BRAE'S ADVENTURE</h1>
+            <p>Hold SPACE or CLICK to fly up</p>
+            <p>Release to fly down</p>
+            <p>Brae poops for propulsion! 💩</p>
+            <button class="btn" onclick="startGame()">Start Flight</button>
+        </div>
+        
+        <div id="gameUI">
+            Score: <span id="score">0</span>
+        </div>
+        
+        <div id="gameOver">
+            <h2 id="resultText">CRASHED!</h2>
+            <p>Score: <span id="finalScore">0</span></p>
+            <p>Best: <span id="bestScore">0</span></p>
+            <button class="btn" onclick="startGame()">Retry</button>
+            <button class="btn" onclick="backToMenu()">Menu</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game state
+        let gameState = 'menu';
+        let score = 0;
+        let bestScore = 0;
+        let frames = 0;
+        let gameSpeed = 5;
+        let bgOffset = 0;
+        
+        // Player (Brae)
+        const player = {
+            x: 200,
+            y: 350,
+            width: 35,
+            height: 45,
+            velocityY: 0,
+            gravity: 0.25,
+            lift: -0.4,
+            maxVelocity: 8,
+            flying: false,
+            trail: []
+        };
+        
+        // Poop particles
+        let poops = [];
+        
+        // Obstacles
+        let obstacles = [];
+        const obstacleSpeed = 5;
+        const gapSize = 200;
+        
+        // Particles
+        let particles = [];
+        
+        // Colors
+        const colors = {
+            bg: ['#001a33', '#000a1a'],
+            player: '#0ff',
+            obstacle: '#ff0066',
+            glow: '#0ff',
+            obstacleGlow: '#ff0066'
+        };
+        
+        // Create poop
+        function createPoop() {
+            poops.push({
+                x: player.x - 10,
+                y: player.y + player.height/2,
+                vx: -3 + Math.random() * -2,
+                vy: Math.random() * 3 - 1.5,
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: (Math.random() - 0.5) * 0.3,
+                life: 1,
+                size: 12
+            });
+        }
+        
+        // Create particle
+        function createParticle(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1,
+                    size: Math.random() * 4 + 2,
+                    color: color
+                });
+            }
+        }
+        
+        // Start game
+        function startGame() {
+            gameState = 'playing';
+            score = 0;
+            frames = 0;
+            player.y = 350;
+            player.velocityY = 0;
+            player.trail = [];
+            obstacles = [];
+            particles = [];
+            poops = [];
+            
+            document.getElementById('menu').classList.add('hidden');
+            document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('gameUI').style.display = 'block';
+            document.getElementById('score').textContent = score;
+        }
+        
+        // Back to menu
+        function backToMenu() {
+            gameState = 'menu';
+            document.getElementById('menu').classList.remove('hidden');
+            document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('gameUI').style.display = 'none';
+        }
+        
+        // Draw background
+        function drawBackground() {
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, colors.bg[0]);
+            gradient.addColorStop(1, colors.bg[1]);
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Animated grid
+            bgOffset = (bgOffset + gameSpeed * 0.5) % 50;
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.08)';
+            ctx.lineWidth = 2;
+            
+            for (let i = -50; i < canvas.width + 50; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(i - bgOffset, 0);
+                ctx.lineTo(i - bgOffset, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 50) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+            
+            // Ceiling and floor lines
+            ctx.strokeStyle = colors.glow;
+            ctx.lineWidth = 4;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = colors.glow;
+            
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(canvas.width, 0);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.stroke();
+            
+            ctx.shadowBlur = 0;
+        }
+        
+        // Draw Brae (the person)
+        function drawPlayer() {
+            ctx.save();
+            
+            // Name tag
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 16px Arial';
+            ctx.textAlign = 'center';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = colors.glow;
+            ctx.fillText('BRAE', player.x, player.y - player.height/2 - 10);
+            ctx.shadowBlur = 0;
+            
+            // Glow
+            ctx.shadowBlur = 25;
+            ctx.shadowColor = colors.glow;
+            
+            // Head
+            ctx.fillStyle = '#ffdbac';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y - player.height/4, player.width/2.5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Eyes
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(player.x - 5, player.y - player.height/4 - 3, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(player.x + 5, player.y - player.height/4 - 3, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Mouth (changes when flying)
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (player.flying) {
+                ctx.arc(player.x, player.y - player.height/4 + 3, 5, 0, Math.PI);
+            } else {
+                ctx.arc(player.x, player.y - player.height/4 + 8, 5, Math.PI, 0);
+            }
+            ctx.stroke();
+            
+            // Body
+            ctx.fillStyle = colors.player;
+            ctx.fillRect(player.x - player.width/3, player.y, player.width/1.5, player.height/2.5);
+            
+            // Arms
+            ctx.strokeStyle = colors.player;
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            
+            // Left arm
+            ctx.beginPath();
+            ctx.moveTo(player.x - player.width/3, player.y + 5);
+            ctx.lineTo(player.x - player.width/2 - 5, player.y + player.height/4);
+            ctx.stroke();
+            
+            // Right arm
+            ctx.beginPath();
+            ctx.moveTo(player.x + player.width/3, player.y + 5);
+            ctx.lineTo(player.x + player.width/2 + 5, player.y + player.height/4);
+            ctx.stroke();
+            
+            // Legs
+            ctx.strokeStyle = '#ffdbac';
+            ctx.lineWidth = 5;
+            
+            // Left leg
+            ctx.beginPath();
+            ctx.moveTo(player.x - player.width/6, player.y + player.height/2.5);
+            ctx.lineTo(player.x - player.width/4, player.y + player.height/1.5);
+            ctx.stroke();
+            
+            // Right leg
+            ctx.beginPath();
+            ctx.moveTo(player.x + player.width/6, player.y + player.height/2.5);
+            ctx.lineTo(player.x + player.width/4, player.y + player.height/1.5);
+            ctx.stroke();
+            
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+        
+        // Draw poop
+        function drawPoops() {
+            poops = poops.filter(poop => {
+                poop.x += poop.vx;
+                poop.y += poop.vy;
+                poop.rotation += poop.rotationSpeed;
+                poop.life -= 0.01;
+                poop.size -= 0.1;
+                
+                if (poop.life > 0 && poop.size > 0 && poop.x > -50) {
+                    ctx.save();
+                    ctx.translate(poop.x, poop.y);
+                    ctx.rotate(poop.rotation);
+                    
+                    const alpha = Math.floor(poop.life * 255).toString(16).padStart(2, '0');
+                    
+                    // Poop emoji style
+                    ctx.fillStyle = '#8B4513' + alpha;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#8B4513';
+                    
+                    // Bottom swirl
+                    ctx.beginPath();
+                    ctx.arc(0, poop.size/3, poop.size * 0.7, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Middle swirl
+                    ctx.beginPath();
+                    ctx.arc(0, 0, poop.size * 0.6, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Top swirl
+                    ctx.beginPath();
+                    ctx.arc(0, -poop.size/3, poop.size * 0.45, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.shadowBlur = 0;
+                    ctx.restore();
+                    return true;
+                }
+                return false;
+            });
+        }
+        
+        // Create obstacle
+        function createObstacle() {
+            const minY = 100;
+            const maxY = canvas.height - gapSize - 100;
+            const gapY = Math.random() * (maxY - minY) + minY;
+            
+            obstacles.push({
+                x: canvas.width,
+                gapY: gapY,
+                width: 60,
+                scored: false
+            });
+        }
+        
+        // Draw obstacles
+        function drawObstacles() {
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = colors.obstacleGlow;
+            
+            obstacles.forEach(obs => {
+                // Top obstacle
+                ctx.fillStyle = colors.obstacle;
+                ctx.fillRect(obs.x, 0, obs.width, obs.gapY);
+                
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(obs.x, 0, obs.width, obs.gapY);
+                
+                // Top cap
+                ctx.fillRect(obs.x - 8, obs.gapY - 30, obs.width + 16, 30);
+                ctx.strokeRect(obs.x - 8, obs.gapY - 30, obs.width + 16, 30);
+                
+                // Bottom obstacle
+                ctx.fillRect(obs.x, obs.gapY + gapSize, obs.width, canvas.height);
+                ctx.strokeRect(obs.x, obs.gapY + gapSize, obs.width, canvas.height);
+                
+                // Bottom cap
+                ctx.fillRect(obs.x - 8, obs.gapY + gapSize, obs.width + 16, 30);
+                ctx.strokeRect(obs.x - 8, obs.gapY + gapSize, obs.width + 16, 30);
+            });
+            
+            ctx.shadowBlur = 0;
+        }
+        
+        // Draw particles
+        function drawParticles() {
+            particles = particles.filter(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.015;
+                p.size -= 0.05;
+                
+                if (p.life > 0 && p.size > 0) {
+                    ctx.fillStyle = p.color + Math.floor(p.life * 255).toString(16).padStart(2, '0');
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = p.color;
+                    ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+                    ctx.shadowBlur = 0;
+                    return true;
+                }
+                return false;
+            });
+        }
+        
+        // Check collision
+        function checkCollision() {
+            // Check ceiling and floor
+            if (player.y - player.height/2 <= 0 || player.y + player.height/2 >= canvas.height) {
+                return true;
+            }
+            
+            // Check obstacles with forgiving hitbox
+            const padding = 10;
+            for (let obs of obstacles) {
+                if (player.x + player.width/2 - padding > obs.x &&
+                    player.x - player.width/2 + padding < obs.x + obs.width) {
+                    
+                    if (player.y - player.height/2 + padding < obs.gapY ||
+                        player.y + player.height/2 - padding > obs.gapY + gapSize) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        
+        // Update
+        function update() {
+            if (gameState !== 'playing') return;
+            
+            frames++;
+            
+            // Player physics
+            if (player.flying) {
+                player.velocityY += player.lift;
+            } else {
+                player.velocityY += player.gravity;
+            }
+            
+            // Clamp velocity
+            player.velocityY = Math.max(-player.maxVelocity, Math.min(player.maxVelocity, player.velocityY));
+            
+            player.y += player.velocityY;
+            
+            // Spawn obstacles
+            if (frames % 120 === 0) {
+                createObstacle();
+            }
+            
+            // Update obstacles
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].x -= obstacleSpeed;
+                
+                // Score
+                if (!obstacles[i].scored && obstacles[i].x + obstacles[i].width < player.x) {
+                    obstacles[i].scored = true;
+                    score++;
+                    document.getElementById('score').textContent = score;
+                    createParticle(player.x, player.y, colors.player);
+                }
+                
+                // Remove off-screen
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                }
+            }
+            
+            // Check collision
+            if (checkCollision()) {
+                createParticle(player.x, player.y, colors.obstacle);
+                gameOver();
+            }
+        }
+        
+        // Game over
+        function gameOver() {
+            gameState = 'gameOver';
+            
+            if (score > bestScore) {
+                bestScore = score;
+            }
+            
+            document.getElementById('gameUI').style.display = 'none';
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('bestScore').textContent = bestScore;
+            document.getElementById('resultText').textContent = score > 0 ? 'CRASHED! 💥' : 'INSTANT DEATH! ☠️';
+            document.getElementById('gameOver').style.display = 'block';
+        }
+        
+        // Controls
+        let mouseDown = false;
+        let lastPoopTime = 0;
+        
+        canvas.addEventListener('mousedown', () => {
+            mouseDown = true;
+            if (gameState === 'playing') {
+                player.flying = true;
+                const now = Date.now();
+                if (now - lastPoopTime > 200) {
+                    createPoop();
+                    lastPoopTime = now;
+                }
+            }
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+            mouseDown = false;
+            if (gameState === 'playing') {
+                player.flying = false;
+            }
+        });
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameState === 'playing') {
+                e.preventDefault();
+                if (!player.flying) {
+                    player.flying = true;
+                    createPoop();
+                }
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'Space' && gameState === 'playing') {
+                e.preventDefault();
+                player.flying = false;
+            }
+        });
+        
+        // Game loop
+        function gameLoop() {
+            if (gameState === 'playing') {
+                drawBackground();
+                drawObstacles();
+                drawPoops();
+                drawPlayer();
+                drawParticles();
+                update();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Start
+        gameLoop();
+    </script>
+</body>
+</html>
